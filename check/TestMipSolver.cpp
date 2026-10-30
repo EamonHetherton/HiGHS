@@ -3084,3 +3084,27 @@ TEST_CASE("neos4-optimal", "[highs_test_mip_solver]") {
     highs.resetGlobalScheduler(true);
   }
 }
+
+TEST_CASE("issue-3487", "[highs_test_mip_solver]") {
+  // Merging the parallel rows "upper" and "lower" gives bounds that differ
+  // by less than the feasibility tolerance. Snapping them to the same value
+  // fixes t at 0, which cuts off the optimum b = 0 and leaves objective 1.
+  // Testing only the parallel rows rule exposes this on the small model
+  // from #3487.
+  const std::string filename =
+      std::string(HIGHS_DIR) + "/check/instances/issue-3487.mps";
+  const double optimal_objective = 0;
+  Highs highs;
+  highs.setOptionValue("output_flag", dev_run);
+  highs.setOptionValue("presolve_rule_test",
+                       HighsInt(kPresolveRuleParallelRowsAndCols));
+  REQUIRE(highs.readModel(filename) == HighsStatus::kOk);
+  REQUIRE(highs.run() == HighsStatus::kOk);
+  REQUIRE(highs.getModelStatus() == HighsModelStatus::kOptimal);
+  if (dev_run)
+    printf("issue-3487: objective %g\n",
+           highs.getInfo().objective_function_value);
+  REQUIRE(std::fabs(highs.getInfo().objective_function_value -
+                    optimal_objective) < 1e-6);
+  highs.resetGlobalScheduler(true);
+}
