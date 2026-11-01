@@ -2838,3 +2838,34 @@ TEST_CASE("issue-3487", "[highs_test_mip_solver]") {
                     optimal_objective) < 1e-6);
   highs.resetGlobalScheduler(true);
 }
+
+TEST_CASE("issue-3478", "[highs_test_mip_solver]") {
+  // HighsLpAggregator drops aggregated values at or below
+  // small_matrix_value without relaxing the right-hand side. On these
+  // models the dropped terms are on columns with large domains, so the
+  // aggregated row and the cut derived from it are invalid at the optimum,
+  // and the solve reports Optimal at -6016.354106 and -1958.50219 under
+  // default options.
+  const std::vector<std::pair<std::string, double>> models = {
+      {"issue-3478-tolls.lp", -6254.734457},
+      {"issue-3478-bills.lp", -2085.423692166672}};
+  for (const auto& [model, optimal_objective] : models) {
+    const std::string filename =
+        std::string(HIGHS_DIR) + "/check/instances/" + model;
+    Highs highs;
+    highs.setOptionValue("output_flag", dev_run);
+    REQUIRE(highs.readModel(filename) == HighsStatus::kOk);
+    REQUIRE(highs.run() == HighsStatus::kOk);
+    REQUIRE(highs.getModelStatus() == HighsModelStatus::kOptimal);
+    const double relative_error =
+        std::fabs(highs.getInfo().objective_function_value -
+                  optimal_objective) /
+        std::fabs(optimal_objective);
+    if (dev_run)
+      printf("issue-3478: %s objective %.10g relative error %g\n",
+             model.c_str(), highs.getInfo().objective_function_value,
+             relative_error);
+    REQUIRE(relative_error < 1e-6);
+    highs.resetGlobalScheduler(true);
+  }
+}
