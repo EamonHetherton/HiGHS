@@ -3067,3 +3067,32 @@ TEST_CASE("issue-3478-bills", "[highs_test_mip_solver]") {
   REQUIRE(relative_error < 1e-6);
   highs.resetThreadScheduler(true);
 }
+
+TEST_CASE("issue-3561", "[highs_test_mip_solver]") {
+  // Dual fixing within probing compared x <= x + feastol, where feastol is
+  // lost against a large x, so presolve made a wrong fixing and these two
+  // models from #3561 reported Optimal at 78863.54 and 80652.21.
+  const std::vector<std::pair<std::string, double>> models = {
+      {"issue-3561-006.mps", 144.680846256406},
+      {"issue-3561-060.mps", 171.336411300234}};
+  for (const auto& [model, optimal_objective] : models) {
+    const std::string filename =
+        std::string(HIGHS_DIR) + "/check/instances/" + model;
+    Highs highs;
+    highs.setOptionValue("output_flag", dev_run);
+    highs.setOptionValue("threads", 1);
+    REQUIRE(highs.readModel(filename) == HighsStatus::kOk);
+    REQUIRE(highs.run() == HighsStatus::kOk);
+    REQUIRE(highs.getModelStatus() == HighsModelStatus::kOptimal);
+    const double relative_error =
+        std::fabs(highs.getInfo().objective_function_value -
+                  optimal_objective) /
+        std::fabs(optimal_objective);
+    if (dev_run)
+      printf("issue-3561: %s objective %.12g relative error %g\n",
+             model.c_str(), highs.getInfo().objective_function_value,
+             relative_error);
+    REQUIRE(relative_error < 1e-6);
+    highs.resetThreadScheduler(true);
+  }
+}
