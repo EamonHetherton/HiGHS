@@ -1,3 +1,5 @@
+#include <fstream>
+
 #include "HCheckConfig.h"
 #include "Highs.h"
 #include "SpecialLps.h"
@@ -3159,4 +3161,48 @@ TEST_CASE("issue-3561", "[highs_test_mip_solver]") {
     REQUIRE(relative_error < 1e-6);
     highs.resetThreadScheduler(true);
   }
+}
+
+TEST_CASE("issue-3642-model", "[highs_test_mip_solver]") {
+  // The model and sparse feasible start (objective 24075) from #3642. The
+  // image of the start in the reduced space violates rows, yet its reduced
+  // objective, 17275, was taken as the upper bound, so the solve closed at
+  // once and reported Optimal 17275 below the optimum 18150. The values
+  // returned must also achieve the reported objective.
+  const std::string model =
+      std::string(HIGHS_DIR) + "/check/instances/issue-3642.mps";
+  const std::string start_file =
+      std::string(HIGHS_DIR) + "/check/instances/issue-3642-start.txt";
+  const double optimal_objective = 18150;
+  Highs h;
+  h.setOptionValue("output_flag", dev_run);
+  h.setOptionValue("threads", 1);
+  REQUIRE(h.readModel(model) == HighsStatus::kOk);
+  std::vector<HighsInt> index;
+  std::vector<double> value;
+  std::ifstream in(start_file);
+  std::string name;
+  double x;
+  while (in >> name >> x) {
+    HighsInt col;
+    REQUIRE(h.getColByName(name, col) == HighsStatus::kOk);
+    index.push_back(col);
+    value.push_back(x);
+  }
+  REQUIRE(!index.empty());
+  REQUIRE(h.setSolution(HighsInt(index.size()), index.data(), value.data()) ==
+          HighsStatus::kOk);
+  REQUIRE(h.run() == HighsStatus::kOk);
+  REQUIRE(h.getModelStatus() == HighsModelStatus::kOptimal);
+  const double objective = h.getInfo().objective_function_value;
+  double recomputed = h.getLp().offset_;
+  const std::vector<double>& col_value = h.getSolution().col_value;
+  for (HighsInt iCol = 0; iCol < h.getNumCol(); iCol++)
+    recomputed += h.getLp().col_cost_[iCol] * col_value[iCol];
+  if (dev_run)
+    printf("issue-3642-model: objective %g, recomputed from values %g\n",
+           objective, recomputed);
+  REQUIRE(std::fabs(objective - optimal_objective) < 1e-6);
+  REQUIRE(std::fabs(recomputed - optimal_objective) < 1e-6);
+  h.resetThreadScheduler(true);
 }
